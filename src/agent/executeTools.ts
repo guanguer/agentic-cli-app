@@ -2,7 +2,7 @@ import { tools } from "./tools/index";
 
 export type Toolname = keyof typeof tools;
 
-export const executeTool = async (name: string, args: any) => {
+export const executeTool = async (name: string, args: unknown) => {
   const tool = tools[name as Toolname];
 
   if (!tool) {
@@ -15,7 +15,7 @@ export const executeTool = async (name: string, args: any) => {
     return "This is not a registered tool";
   }
 
-  const result = await execute(args, {
+  const result = await execute(args as Parameters<typeof execute>[0], {
     toolCallId: "",
     messages: [],
     context: {},
