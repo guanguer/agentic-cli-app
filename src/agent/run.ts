@@ -1,10 +1,9 @@
-import "dotenv/config";
 import { generateText } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 
-import { SYSTEM_PROMPT } from "./system/prompt";
-import { tools } from "./tools";
-import { executeTool } from "./executeTools";
+import { SYSTEM_PROMPT } from "./system/prompt.js";
+import { tools } from "./tools/index.js";
+import { executeTool } from "./executeTools.js";
 
 const MODEL_NAME = "claude-sonnet-5-5";
 
@@ -29,5 +28,3 @@ export const runAgent = async (userMessage: string) => {
     console.log(result);
   }
 };
-
-runAgent("What is the current time right now?");

@@ -1,13 +1,21 @@
 {
   "name": "agentic-cli-app",
   "version": "1.0.0",
+  "bin": {
+    "agi": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.build.json",
     "format": "prettier --write \"src/**/*.{ts,tsx,js,jsx,css,html}\"",
     "lint": "eslint"
   },
   "type": "module",
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.119",
+    "@lmnr-ai/lmnr": "^0.9.13",
     "ai": "^7.1.4",
     "dotenv": "^18.0.10",
     "typescript": "~6.0.3",
@@ -19,6 +27,7 @@
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "prettier": "3.10.2",
+    "tsx": "^4.23.16",
     "typescript-eslint": "^8.75.0"
   }
 }
