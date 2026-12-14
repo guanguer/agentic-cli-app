@@ -2,6 +2,8 @@
 
 An agentic command-line app powered by Claude, built with TypeScript and the [Vercel AI SDK](https://ai-sdk.dev/docs/introduction).
 
+> Inspired by and following [Scott Moss](https://github.com/Hendrixer)'s [agents-v2](https://github.com/Hendrixer/agents-v2). See [Credits](#credits).
+
 > **Status:** early, initial version. The agent loop is a work in progress.
 
 ## Requirements
@@ -108,3 +110,7 @@ For now, the CLI sends a fixed prompt to the agent ("What is the current time ri
 - **[Laminar](https://www.lmnr.ai)** (`@lmnr-ai/lmnr`) for tracing
 - **dotenv** for loading environment variables
 - **TypeScript**, with **ESLint** and **Prettier**
+
+## Credits
+
+This project is inspired by and follows [Scott Moss](https://github.com/Hendrixer)'s [agents-v2](https://github.com/Hendrixer/agents-v2) repository. Thanks to Scott for the original work and for teaching how to build agents.

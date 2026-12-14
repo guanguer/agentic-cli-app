@@ -10,6 +10,8 @@
     "noEmit": true /* Disable emitting files from a compilation. */,
 
     /* Type Checking */
-    "skipLibCheck": true /* Skip type checking all .d.ts files. */
+    "skipLibCheck": true /* Skip type checking all .d.ts files. */,
+    "jsx": "react-jsx" /* Specify what JSX code is generated. */,
+    "allowImportingTsExtensions": true
   }
 }

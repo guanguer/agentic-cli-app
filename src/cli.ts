@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 import "dotenv/config";
+import React from "react";
+import { render } from "ink";
 import { registerTelemetry } from "ai";
-import { Laminar, LaminarAiSdkTelemetry } from "@lmnr-ai/lmnr";
+import { LaminarAiSdkTelemetry } from "@lmnr-ai/lmnr";
 
-import { runAgent } from "./agent/run.js";
+import { App } from "./ui/App.tsx";
 
 registerTelemetry(new LaminarAiSdkTelemetry());
 
-try {
-  await runAgent("What is the current time right now?");
-} finally {
-  await Laminar.shutdown(); // flushes pending spans
-}
+render(React.createElement(App));
