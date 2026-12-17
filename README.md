@@ -74,6 +74,32 @@ agi
 
 For now, the CLI sends a fixed prompt to the agent ("What is the current time right now?"), which exercises the `dateTime` tool.
 
+## Evals
+
+The `evals/` folder holds [Laminar](https://docs.lmnr.ai/evaluations/introduction) evaluations that check whether the model picks the right tools for a prompt. Run them with:
+
+```bash
+npm run eval
+```
+
+This runs `npx lmnr eval`, which finds every `*.eval.ts` file in `evals/` and runs it. To run a single eval file, pass its path:
+
+```bash
+npm run eval -- evals/file-tools.eval.ts
+```
+
+Both `ANTHROPIC_API_KEY` and `LMNR_PROJECT_API_KEY` must be set (in `.env` or your shell). Results are printed in the terminal and uploaded to your Laminar project, where you can compare runs.
+
+### What's included
+
+- **`file-tools.eval.ts`** (group `file-tools-selection`): single-turn tool selection. Each prompt in `data/file-tools.json` is sent once to Claude (`claude-haiku-5-5` by default) with mocked file tools (`readFile`, `writeFile`, `listFiles`, `deleteFile`, `runCommand`). The tools are never executed; the eval only records which tools the model chose.
+- **`toolSelectionScore`** scores each case from 0 to 1:
+  - `golden`: F1 of precision and recall against `expectedTools`
+  - `secondary`: always 1 (ambiguous prompts, tracked but not scored)
+  - `negative`: 1 if no tool was called, 0.5 if any was
+
+To add cases, append entries to `evals/data/file-tools.json`. Each entry has `data` (the `prompt`, the `tools` to offer, and an optional `systemPrompt` or `config` override), a `target` (`expectedTools`, `category`) and optional `metadata.description`.
+
 ## Commands
 
 | Command          | Description                                             |
@@ -81,6 +107,7 @@ For now, the CLI sends a fixed prompt to the agent ("What is the current time ri
 | `npm run build`  | Compile `src/` to `dist/` using `tsconfig.build.json`   |
 | `npm run format` | Format `src/` with Prettier                             |
 | `npm run lint`   | Lint the project with ESLint                            |
+| `npm run eval`   | Run the Laminar evals in `evals/`                       |
 | `npm link`       | Install the `agi` command globally (run after building) |
 | `agi`            | Run the CLI (after `npm run build` and `npm link`)      |
 
@@ -91,6 +118,14 @@ For now, the CLI sends a fixed prompt to the agent ("What is the current time ri
 ├── .env-example            # Template for your .env file
 ├── tsconfig.build.json     # TypeScript config used by `npm run build`
 ├── dist/                   # Compiled output (generated, git-ignored)
+├── evals/
+│   ├── file-tools.eval.ts  # Tool selection eval for the file tools (run by `npm run eval`)
+│   ├── executors.ts        # Runs one model turn with mocked tools and records the tool calls
+│   ├── evaluators.ts       # Scoring functions (toolSelectionScore)
+│   ├── utils.ts            # Builds messages, the system prompt and mocked tools
+│   ├── types.ts            # Types for eval datasets, targets and results
+│   └── data/
+│       └── file-tools.json # Prompts and expected tools for file-tools.eval.ts
 └── src/
     ├── cli.ts              # CLI entry point (the `agi` command): loads .env, sets up telemetry, runs the agent
     └── agent/
