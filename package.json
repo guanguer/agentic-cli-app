@@ -10,6 +10,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "format": "prettier --write \"src/**/*.{ts,tsx,js,jsx,css,html}\"",
+    "eval": "npx lmnr eval",
     "lint": "eslint"
   },
   "type": "module",
