@@ -67,7 +67,7 @@ export const singleTurnExecutorWithMocks = async (
     if (!isToolName(toolName)) {
       throw new Error(`Unknown tool in eval data: ${toolName}`);
     }
-    const def = TOOL_DEFINITIONS[toolName];
+    const def: ToolDefinition = TOOL_DEFINITIONS[toolName];
     if (def) {
       tools[toolName] = tool({
         description: def.description,

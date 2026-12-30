@@ -1,40 +1,65 @@
-import { generateText, ModelMessage } from "ai";
+import { streamText, ModelMessage } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 
 import { SYSTEM_PROMPT } from "./system/prompt.js";
 import { tools } from "./tools/index.js";
-import { executeTool } from "./executeTools.js";
 import { AgentCallbacks } from "../types.js";
+import { filterCompatibleMessages } from "./system/filterMessages.js";
 
 const MODEL_NAME = "claude-sonnet-5-5";
 
 export async function runAgent(
   userMessage: string,
+  conversationHistory: ModelMessage[],
   callbacks: AgentCallbacks,
 ): Promise<ModelMessage[]> {
+  const workingHistory = filterCompatibleMessages(conversationHistory);
+
   const messages: ModelMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT },
+    ...workingHistory,
     { role: "user", content: userMessage },
   ];
 
-  const { text, toolCalls } = await generateText({
-    model: anthropic(MODEL_NAME),
-    prompt: userMessage,
-    system: SYSTEM_PROMPT,
-    tools,
-  });
+  let fullResponse = "";
 
-  const toolResults = [];
-  for (const tc of toolCalls) {
-    const result = await executeTool(tc.toolName, tc.input);
-    toolResults.push({
-      toolCallId: tc.toolCallId,
-      toolName: tc.toolName,
-      result,
+  while (true) {
+    const result = streamText({
+      model: anthropic(MODEL_NAME),
+      instructions: SYSTEM_PROMPT,
+      messages,
+      tools,
+      onError: () => {}, // errors are rethrown from the stream below
     });
-    console.log(result);
+
+    for await (const chunk of result.stream) {
+      switch (chunk.type) {
+        case "text-delta":
+          fullResponse += chunk.text;
+          callbacks.onToken(chunk.text);
+          break;
+        case "tool-call":
+          callbacks.onToolCallStart(chunk.toolName, chunk.input);
+          break;
+        case "tool-result":
+          callbacks.onToolCallEnd(chunk.toolName, String(chunk.output));
+          break;
+        case "tool-error":
+          callbacks.onToolCallEnd(
+            chunk.toolName,
+            `Error: ${String(chunk.error)}`,
+          );
+          break;
+        case "error":
+          throw chunk.error;
+      }
+    }
+
+    // Includes both the tool calls and their results
+    messages.push(...(await result.responseMessages));
+
+    if ((await result.finishReason) !== "tool-calls") break;
   }
 
-  callbacks.onComplete(text);
+  callbacks.onComplete(fullResponse);
   return messages;
 }

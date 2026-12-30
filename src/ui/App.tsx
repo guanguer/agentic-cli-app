@@ -6,6 +6,11 @@ import { Input } from "./components/Input.tsx";
 import { Message, MessageList } from "./components/MessageList.tsx";
 import { runAgent } from "../agent/run.ts";
 import { Spinner } from "./components/Spinner.tsx";
+import { ToolCall, ToolCallProps } from "./components/ToolCall.tsx";
+
+interface ActiveToolCall extends ToolCallProps {
+  id: string;
+}
 
 export function App() {
   const { exit } = useApp();
@@ -13,6 +18,8 @@ export function App() {
   const [conversationHistory, setConversationHistory] = useState<
     ModelMessage[]
   >([]);
+  const [activeToolCalls, setActiveToolCalls] = useState<ActiveToolCall[]>([]);
+  const [streamingText, setStreamingText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   const handleSubmit = useCallback(
@@ -26,10 +33,35 @@ export function App() {
       }
 
       setMessages((prev) => [...prev, { role: "user", content: userInput }]);
+      setStreamingText("");
+      setActiveToolCalls([]);
       setIsLoading(true);
 
       try {
-        const newHistory = await runAgent(userInput, {
+        const newHistory = await runAgent(userInput, conversationHistory, {
+          onToken: (token) => {
+            setStreamingText((prev) => prev + token);
+          },
+          onToolCallStart(name, args) {
+            setActiveToolCalls((prev) => [
+              ...prev,
+              {
+                id: `${name}-${Date.now()}`,
+                name,
+                args,
+                status: "pending",
+              },
+            ]);
+          },
+          onToolCallEnd(name, result) {
+            setActiveToolCalls((prev) =>
+              prev.map((tc) =>
+                tc.name === name && tc.status === "pending"
+                  ? { ...tc, status: "complete", result }
+                  : tc,
+              ),
+            );
+          },
           onComplete: (response) => {
             if (response) {
               setMessages((prev) => [
@@ -37,6 +69,8 @@ export function App() {
                 { role: "assistant", content: response },
               ]);
             }
+            setStreamingText("");
+            setActiveToolCalls([]);
           },
         });
         setConversationHistory(newHistory);
@@ -65,7 +99,34 @@ export function App() {
 
       <Box flexDirection="column" marginBottom={1}>
         <MessageList messages={messages} />
-        {isLoading && (
+
+        {streamingText && (
+          <Box flexDirection="column" marginTop={1}>
+            <Text color="green" bold>
+              › Assistant
+            </Text>
+            <Box marginLeft={2}>
+              <Text>{streamingText}</Text>
+              <Text color="gray">▌</Text>
+            </Box>
+          </Box>
+        )}
+
+        {activeToolCalls.length > 0 && (
+          <Box flexDirection="column" marginTop={1}>
+            {activeToolCalls.map((tc) => (
+              <ToolCall
+                key={tc.id}
+                name={tc.name}
+                args={tc.args}
+                status={tc.status}
+                result={tc.result}
+              />
+            ))}
+          </Box>
+        )}
+
+        {isLoading && !streamingText && activeToolCalls.length === 0 && (
           <Box marginTop={1}>
             <Spinner />
           </Box>
