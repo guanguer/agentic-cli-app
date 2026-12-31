@@ -2,9 +2,10 @@ import { generateText, ModelMessage, stepCountIs, tool, ToolSet } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
+import { TOOL_SELECTION_MODEL } from "./config.ts";
 import { buildInstructions, buildMessages, buildMockedTools } from "./utils.ts";
 import type { EvalData, MultiTurnEvalData, SingleTurnResult } from "./types.ts";
-import { SYSTEM_PROMPT } from "../src/agent/system/prompt";
+import { SYSTEM_PROMPT } from "../src/agent/system/prompt.ts";
 
 type ToolDefinition = {
   description: string;
@@ -56,8 +57,6 @@ export type ToolName = keyof typeof TOOL_DEFINITIONS;
 const isToolName = (name: string): name is ToolName =>
   Object.hasOwn(TOOL_DEFINITIONS, name);
 
-const MODEL_NAME = "claude-haiku-5-5";
-
 export const singleTurnExecutorWithMocks = async (
   data: EvalData,
 ): Promise<SingleTurnResult> => {
@@ -78,7 +77,7 @@ export const singleTurnExecutorWithMocks = async (
   }
 
   const { toolCalls } = await generateText({
-    model: anthropic(data.config?.model ?? MODEL_NAME),
+    model: anthropic(data.config?.model ?? TOOL_SELECTION_MODEL),
     instructions: buildInstructions(data),
     messages,
     tools,
@@ -112,7 +111,7 @@ export const multiTurnWithMocks = async (data: MultiTurnEvalData) => {
   ];
 
   const result = await generateText({
-    model: anthropic(data.config?.model ?? MODEL_NAME),
+    model: anthropic(data.config?.model ?? TOOL_SELECTION_MODEL),
     instructions: SYSTEM_PROMPT,
     messages,
     tools,

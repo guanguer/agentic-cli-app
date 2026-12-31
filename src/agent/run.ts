@@ -1,12 +1,11 @@
 import { streamText, ModelMessage } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 
-import { SYSTEM_PROMPT } from "./system/prompt.js";
-import { tools } from "./tools/index.js";
-import { AgentCallbacks } from "../types.js";
-import { filterCompatibleMessages } from "./system/filterMessages.js";
-
-const MODEL_NAME = "claude-sonnet-5-5";
+import { SYSTEM_PROMPT } from "./system/prompt.ts";
+import { tools } from "./tools/index.ts";
+import { AGENT_MODEL } from "../config.ts";
+import type { AgentCallbacks } from "../types.ts";
+import { filterCompatibleMessages } from "./filterMessages.ts";
 
 export async function runAgent(
   userMessage: string,
@@ -24,7 +23,7 @@ export async function runAgent(
 
   while (true) {
     const result = streamText({
-      model: anthropic(MODEL_NAME),
+      model: anthropic(AGENT_MODEL),
       instructions: SYSTEM_PROMPT,
       messages,
       tools,

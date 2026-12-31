@@ -1,16 +1,16 @@
 import { evaluate } from "@lmnr-ai/lmnr";
-import { llmJudge } from "./evaluators";
+import { llmJudge } from "./evaluators.ts";
 
 import type {
   MultiTurnEvalData,
   MultiTurnDatasetEntry,
   MultiTurnResult,
   MultiTurnTarget,
-} from "./types";
+} from "./types.ts";
 
 import dataset from "./data/agent-multiturn.json" with { type: "json" };
 
-import { multiTurnWithMocks } from "./executors";
+import { multiTurnWithMocks } from "./executors.ts";
 
 const executor = async (data: MultiTurnEvalData) => {
   return multiTurnWithMocks(data);

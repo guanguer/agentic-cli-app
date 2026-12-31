@@ -2,6 +2,7 @@ import z from "zod";
 import { generateText, Output } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 
+import { JUDGE_MODEL } from "./config.ts";
 import type {
   EvalTarget,
   SingleTurnResult,
@@ -23,7 +24,7 @@ export const llmJudge = async (
   target: MultiTurnTarget,
 ) => {
   const { output } = await generateText({
-    model: anthropic("claude-opus-5-6"),
+    model: anthropic(JUDGE_MODEL),
     output: Output.object({
       schema: judgeSchema,
       name: "evaluation",
