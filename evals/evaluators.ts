@@ -1,4 +1,62 @@
-import type { EvalTarget, SingleTurnResult } from "./types.ts";
+import z from "zod";
+import { generateText, Output } from "ai";
+import { anthropic } from "@ai-sdk/anthropic";
+
+import type {
+  EvalTarget,
+  SingleTurnResult,
+  MultiTurnResult,
+  MultiTurnTarget,
+} from "./types.ts";
+
+const judgeSchema = z.object({
+  score: z
+    .number()
+    .min(1)
+    .max(10)
+    .describe("Score from 1-10 where 10 is perfect"),
+  reason: z.string().describe("Brief explanation for the score"),
+});
+
+export const llmJudge = async (
+  result: MultiTurnResult,
+  target: MultiTurnTarget,
+) => {
+  const { output } = await generateText({
+    model: anthropic("claude-opus-5-6"),
+    output: Output.object({
+      schema: judgeSchema,
+      name: "evaluation",
+      description: "Evaluation of an AI agent response",
+    }),
+    reasoning: "high",
+    instructions: {
+      role: "system",
+      content: `You are an evaluation judge. Score the agent's response on a scale of 1-10.
+    
+    Scoring criteria:
+    - 10: Response fully addresses the task using tool results correctly
+    - 7-9: Response is mostly correct with minor issues
+    - 4-6: Response partially addresses the task
+    - 1-3: Response is mostly incorrect or irrelevant`,
+    },
+    messages: [
+      {
+        role: "user",
+        content: `Task: ${target.originalTask}
+        Tools Called: ${JSON.stringify(result.toolCallOrder)}
+        Tool Results provided: ${JSON.stringify(target.mockToolResults)}
+
+        Agent's final answer:
+        ${result.text}
+
+        Evaluate if this response correctly uses the tool results to answer the task
+        `,
+      },
+    ],
+  });
+  return output.score / 10;
+};
 
 /**
  * Evaluator: Precision/recall score for tool selection.

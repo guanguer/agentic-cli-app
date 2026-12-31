@@ -1,9 +1,10 @@
-import { generateText, stepCountIs, tool, ToolSet } from "ai";
+import { generateText, ModelMessage, stepCountIs, tool, ToolSet } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
-import { buildInstructions, buildMessages } from "./utils.ts";
-import type { EvalData, SingleTurnResult } from "./types.ts";
+import { buildInstructions, buildMessages, buildMockedTools } from "./utils.ts";
+import type { EvalData, MultiTurnEvalData, SingleTurnResult } from "./types.ts";
+import { SYSTEM_PROMPT } from "../src/agent/system/prompt";
 
 type ToolDefinition = {
   description: string;
@@ -96,5 +97,53 @@ export const singleTurnExecutorWithMocks = async (
     toolCalls: calls,
     toolNames,
     selectedAny: toolNames.length > 0,
+  };
+};
+
+/**
+ * Multi-turn executor with mocked tools.
+ * Runs a complete agent loop with tools returning fixed values
+ */
+export const multiTurnWithMocks = async (data: MultiTurnEvalData) => {
+  const tools = buildMockedTools(data.mockTools);
+
+  const messages: ModelMessage[] = data.messages ?? [
+    { role: "user", content: data.prompt! },
+  ];
+
+  const result = await generateText({
+    model: anthropic(data.config?.model ?? MODEL_NAME),
+    instructions: SYSTEM_PROMPT,
+    messages,
+    tools,
+    stopWhen: stepCountIs(data.config?.maxSteps ?? 20),
+  });
+
+  const allToolCalls: string[] = [];
+  const steps = result.steps.map((step) => {
+    const stepToolCalls = (step.toolCalls ?? []).map((tc) => {
+      allToolCalls.push(tc.toolName);
+      return {
+        toolName: tc.toolName,
+        args: tc.input,
+      };
+    });
+    const stepToolResults = (step.staticToolResults ?? []).map((tr) => ({
+      toolName: tr.toolName,
+      result: tr.output,
+    }));
+    return {
+      toolCalls: stepToolCalls.length > 0 ? stepToolCalls : undefined,
+      toolResults: stepToolResults.length > 0 ? stepToolResults : undefined,
+      text: step.text || undefined,
+    };
+  });
+  const toolsUsed = [...new Set(allToolCalls)];
+
+  return {
+    text: result.text,
+    steps,
+    toolsUsed,
+    toolCallOrder: allToolCalls,
   };
 };
