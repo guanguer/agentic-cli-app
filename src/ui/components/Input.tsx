@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Box, Text, useInput } from "ink";
+import { useState } from "react";
+import { Box, Text, useInput, usePaste } from "ink";
 
 interface InputProps {
   onSubmit: (value: string) => void;
@@ -28,6 +28,11 @@ export function Input({ onSubmit, disabled = false }: InputProps) {
     if (input && !key.ctrl && !key.meta) {
       setValue((prev) => prev + input);
     }
+  });
+
+  // Pasted newlines are kept as text instead of submitting the message
+  usePaste((text) => setValue((prev) => prev + text.replace(/\r\n?/g, "\n")), {
+    isActive: !disabled,
   });
 
   return (

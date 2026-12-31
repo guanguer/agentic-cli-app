@@ -1,10 +1,17 @@
-import { generateText, ModelMessage, stepCountIs, tool, ToolSet } from "ai";
+import { generateText, isStepCount, tool, type ToolSet } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
+import { TOOL_SELECTION_MODEL } from "./config.ts";
 import { buildInstructions, buildMessages, buildMockedTools } from "./utils.ts";
-import type { EvalData, MultiTurnEvalData, SingleTurnResult } from "./types.ts";
-import { SYSTEM_PROMPT } from "../src/agent/system/prompt";
+import type {
+  EvalData,
+  MultiTurnEvalData,
+  MultiTurnResult,
+  SingleTurnResult,
+} from "./types.ts";
+import { runAgent } from "../src/agent/run.ts";
+import { AGENT_MODEL } from "../src/config.ts";
 
 type ToolDefinition = {
   description: string;
@@ -56,8 +63,6 @@ export type ToolName = keyof typeof TOOL_DEFINITIONS;
 const isToolName = (name: string): name is ToolName =>
   Object.hasOwn(TOOL_DEFINITIONS, name);
 
-const MODEL_NAME = "claude-haiku-5-5";
-
 export const singleTurnExecutorWithMocks = async (
   data: EvalData,
 ): Promise<SingleTurnResult> => {
@@ -69,20 +74,18 @@ export const singleTurnExecutorWithMocks = async (
       throw new Error(`Unknown tool in eval data: ${toolName}`);
     }
     const def: ToolDefinition = TOOL_DEFINITIONS[toolName];
-    if (def) {
-      tools[toolName] = tool({
-        description: def.description,
-        inputSchema: def.parameters,
-      });
-    }
+    tools[toolName] = tool({
+      description: def.description,
+      inputSchema: def.parameters,
+    });
   }
 
   const { toolCalls } = await generateText({
-    model: anthropic(data.config?.model ?? MODEL_NAME),
+    model: anthropic(data.config?.model ?? TOOL_SELECTION_MODEL),
     instructions: buildInstructions(data),
     messages,
     tools,
-    stopWhen: stepCountIs(1),
+    stopWhen: isStepCount(1),
     temperature: data.config?.temperature ?? undefined,
   });
 
@@ -102,48 +105,25 @@ export const singleTurnExecutorWithMocks = async (
 
 /**
  * Multi-turn executor with mocked tools.
- * Runs a complete agent loop with tools returning fixed values
+ * Runs the app's own agent loop, with tools returning fixed values
  */
-export const multiTurnWithMocks = async (data: MultiTurnEvalData) => {
-  const tools = buildMockedTools(data.mockTools);
+export const multiTurnWithMocks = async (
+  data: MultiTurnEvalData,
+): Promise<MultiTurnResult> => {
+  const toolCallOrder: string[] = [];
 
-  const messages: ModelMessage[] = data.messages ?? [
-    { role: "user", content: data.prompt! },
-  ];
+  const { text, messages, stopReason, error } = await runAgent(
+    data.messages ?? buildMessages(data),
+    {
+      model: anthropic(data.config?.model ?? AGENT_MODEL),
+      tools: buildMockedTools(data.mockTools),
+      maxSteps: data.config?.maxSteps,
+      callbacks: { onToolCallStart: ({ name }) => toolCallOrder.push(name) },
+    },
+  );
 
-  const result = await generateText({
-    model: anthropic(data.config?.model ?? MODEL_NAME),
-    instructions: SYSTEM_PROMPT,
-    messages,
-    tools,
-    stopWhen: stepCountIs(data.config?.maxSteps ?? 20),
-  });
+  // Fail the case instead of scoring an answer that was never given
+  if (stopReason === "error") throw error;
 
-  const allToolCalls: string[] = [];
-  const steps = result.steps.map((step) => {
-    const stepToolCalls = (step.toolCalls ?? []).map((tc) => {
-      allToolCalls.push(tc.toolName);
-      return {
-        toolName: tc.toolName,
-        args: tc.input,
-      };
-    });
-    const stepToolResults = (step.staticToolResults ?? []).map((tr) => ({
-      toolName: tr.toolName,
-      result: tr.output,
-    }));
-    return {
-      toolCalls: stepToolCalls.length > 0 ? stepToolCalls : undefined,
-      toolResults: stepToolResults.length > 0 ? stepToolResults : undefined,
-      text: step.text || undefined,
-    };
-  });
-  const toolsUsed = [...new Set(allToolCalls)];
-
-  return {
-    text: result.text,
-    steps,
-    toolsUsed,
-    toolCallOrder: allToolCalls,
-  };
+  return { text, messages, stopReason, toolCallOrder };
 };

@@ -1,4 +1,6 @@
-import { ModelMessage } from "ai";
+import type { ModelMessage } from "ai";
+
+import type { StopReason } from "../src/types.ts";
 
 /**
  * Input data for single-turn tool selection evaluations.
@@ -19,7 +21,7 @@ export interface EvalData {
 }
 
 /**
- * Target expectation sfor single-turn evaluations
+ * Target expectations for single-turn evaluations
  */
 export interface EvalTarget {
   /** Tools that MUST be selected (golden prompts) */
@@ -66,7 +68,7 @@ export interface MultiTurnEvalData {
   messages?: ModelMessage[];
   /** Mocked tools with fixed return values */
   mockTools: Record<string, MockToolConfig>;
-  /** COnfiguration for the agent run */
+  /** Configuration for the agent run */
   config?: {
     model?: string;
     maxSteps?: number;
@@ -95,14 +97,10 @@ export interface MultiTurnTarget {
 export interface MultiTurnResult {
   /** Final text response from the agent */
   text: string;
-  /** All steps taken during the agent loop */
-  steps: Array<{
-    toolCalls?: Array<{ toolName: string; args: unknown }>;
-    toolResults?: Array<{ toolName: string; result: unknown }>;
-    text?: string;
-  }>;
-  /** Unique tool names used during the run */
-  toolsUsed: string[];
+  /** Full conversation, including tool calls and their results */
+  messages: ModelMessage[];
+  /** Why the agent loop ended */
+  stopReason: StopReason;
   /** All tool calls in order */
   toolCallOrder: string[];
 }

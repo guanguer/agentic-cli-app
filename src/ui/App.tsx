@@ -1,138 +1,72 @@
-import { useCallback, useState } from "react";
-import { Box, Text, useApp } from "ink";
-import { ModelMessage } from "ai";
+import { useCallback } from "react";
+import { Box, Static, Text, useApp, useInput } from "ink";
 
 import { Input } from "./components/Input.tsx";
-import { Message, MessageList } from "./components/MessageList.tsx";
-import { runAgent } from "../agent/run.ts";
+import { Message } from "./components/Message.tsx";
 import { Spinner } from "./components/Spinner.tsx";
-import { ToolCall, ToolCallProps } from "./components/ToolCall.tsx";
+import { ToolCall } from "./components/ToolCall.tsx";
+import { TranscriptEntry } from "./components/TranscriptEntry.tsx";
+import { useAgent } from "./hooks/useAgent.ts";
 
-interface ActiveToolCall extends ToolCallProps {
-  id: string;
-}
+const EXIT_COMMANDS = ["exit", "quit"];
 
 export function App() {
   const { exit } = useApp();
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [conversationHistory, setConversationHistory] = useState<
-    ModelMessage[]
-  >([]);
-  const [activeToolCalls, setActiveToolCalls] = useState<ActiveToolCall[]>([]);
-  const [streamingText, setStreamingText] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const { transcript, live, isLoading, submit, cancel } = useAgent();
 
   const handleSubmit = useCallback(
-    async (userInput: string) => {
-      if (
-        userInput.toLocaleLowerCase() === "exit" ||
-        userInput.toLocaleLowerCase() === "quit"
-      ) {
+    (value: string) => {
+      const userInput = value.trim();
+      if (EXIT_COMMANDS.includes(userInput.toLowerCase())) {
         exit();
         return;
       }
-
-      setMessages((prev) => [...prev, { role: "user", content: userInput }]);
-      setStreamingText("");
-      setActiveToolCalls([]);
-      setIsLoading(true);
-
-      try {
-        const newHistory = await runAgent(userInput, conversationHistory, {
-          onToken: (token) => {
-            setStreamingText((prev) => prev + token);
-          },
-          onToolCallStart(name, args) {
-            setActiveToolCalls((prev) => [
-              ...prev,
-              {
-                id: `${name}-${Date.now()}`,
-                name,
-                args,
-                status: "pending",
-              },
-            ]);
-          },
-          onToolCallEnd(name, result) {
-            setActiveToolCalls((prev) =>
-              prev.map((tc) =>
-                tc.name === name && tc.status === "pending"
-                  ? { ...tc, status: "complete", result }
-                  : tc,
-              ),
-            );
-          },
-          onComplete: (response) => {
-            if (response) {
-              setMessages((prev) => [
-                ...prev,
-                { role: "assistant", content: response },
-              ]);
-            }
-            setStreamingText("");
-            setActiveToolCalls([]);
-          },
-        });
-        setConversationHistory(newHistory);
-      } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : "Unknown error";
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: `Error: ${errorMessage}` },
-        ]);
-      } finally {
-        setIsLoading(false);
-      }
+      void submit(userInput);
     },
-    [conversationHistory, exit],
+    [exit, submit],
+  );
+
+  useInput(
+    (_input, key) => {
+      if (key.escape) cancel();
+    },
+    { isActive: isLoading },
   );
 
   return (
-    <Box flexDirection="column" padding={1}>
-      <Box marginBottom={1}>
-        <Text bold color="magenta">
-          🤖 AI Agent
-        </Text>
-        <Text dimColor> (type "exit" to quit)</Text>
-      </Box>
-
-      <Box flexDirection="column" marginBottom={1}>
-        <MessageList messages={messages} />
-
-        {streamingText && (
-          <Box flexDirection="column" marginTop={1}>
-            <Text color="green" bold>
-              › Assistant
-            </Text>
-            <Box marginLeft={2}>
-              <Text>{streamingText}</Text>
-              <Text color="gray">▌</Text>
+    <>
+      {/* Static output is printed once, so long chats don't redraw per token */}
+      <Static items={["header" as const, ...transcript]}>
+        {(item, index) =>
+          item === "header" ? (
+            <Box key={index} paddingX={1} marginTop={1}>
+              <Text bold color="magenta">
+                🤖 AI Agent
+              </Text>
+              <Text dimColor> (type "exit" to quit)</Text>
             </Box>
-          </Box>
-        )}
+          ) : (
+            <TranscriptEntry key={index} item={item} />
+          )
+        }
+      </Static>
 
-        {activeToolCalls.length > 0 && (
-          <Box flexDirection="column" marginTop={1}>
-            {activeToolCalls.map((tc) => (
-              <ToolCall
-                key={tc.id}
-                name={tc.name}
-                args={tc.args}
-                status={tc.status}
-                result={tc.result}
-              />
-            ))}
-          </Box>
+      <Box flexDirection="column" paddingX={1} paddingBottom={1}>
+        {live.text && (
+          <Message role="assistant" content={live.text} streaming />
         )}
-
-        {isLoading && !streamingText && activeToolCalls.length === 0 && (
+        {live.toolCalls.map(({ id, ...call }) => (
+          <ToolCall key={id} {...call} />
+        ))}
+        {isLoading && (
           <Box marginTop={1}>
-            <Spinner />
+            <Spinner label="Working... (Esc to cancel)" />
           </Box>
         )}
+        <Box marginTop={1}>
+          <Input onSubmit={handleSubmit} disabled={isLoading} />
+        </Box>
       </Box>
-      <Input onSubmit={handleSubmit}></Input>
-    </Box>
+    </>
   );
 }
