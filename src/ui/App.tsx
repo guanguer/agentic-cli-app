@@ -132,7 +132,7 @@ export function App() {
           </Box>
         )}
       </Box>
-      <Input onSubmit={handleSubmit}></Input>
+      <Input onSubmit={handleSubmit} disabled={isLoading}></Input>
     </Box>
   );
 }
