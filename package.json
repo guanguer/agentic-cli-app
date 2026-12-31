@@ -7,11 +7,18 @@
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
+    "dev": "tsx src/cli.ts",
     "build": "tsc -p tsconfig.build.json",
-    "format": "prettier --write \"src/**/*.{ts,tsx,js,jsx,css,html}\"",
-    "eval": "npx lmnr eval",
-    "lint": "eslint"
+    "typecheck": "tsc -p tsconfig.json",
+    "format": "prettier --write src evals tests",
+    "format:check": "prettier --check src evals tests",
+    "lint": "eslint .",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "eval": "lmnr eval"
   },
   "type": "module",
   "dependencies": {
@@ -22,7 +29,6 @@
     "ink": "^8.0.0",
     "ink-spinner": "^5.0.0",
     "react": "^19.3.1",
-    "typescript": "~6.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -31,8 +37,10 @@
     "@types/react": "^19.3.3",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "prettier": "3.10.2",
     "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0"
   }
 }

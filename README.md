@@ -8,9 +8,9 @@ An agentic command-line app powered by Claude, built with TypeScript and the [Ve
 
 ## Requirements
 
-- Node.js (a recent LTS version)
+- Node.js 22.12 or later
 - An [Anthropic API key](https://console.anthropic.com/)
-- A [Laminar](https://www.lmnr.ai) project API key (used for tracing the agent's model calls)
+- Optional: a [Laminar](https://www.lmnr.ai) project API key, for tracing the agent's model calls. Required to run the evals
 
 ## Setup
 
@@ -33,10 +33,13 @@ An agentic command-line app powered by Claude, built with TypeScript and the [Ve
    LMNR_PROJECT_API_KEY=your_laminar_api_key
    ```
 
-   | Variable               | Description                                      |
-   | ---------------------- | ------------------------------------------------ |
-   | `ANTHROPIC_API_KEY`    | Your Anthropic API key, used to call Claude      |
-   | `LMNR_PROJECT_API_KEY` | Your Laminar project API key, used for telemetry |
+   | Variable               | Required   | Description                                                     |
+   | ---------------------- | ---------- | --------------------------------------------------------------- |
+   | `ANTHROPIC_API_KEY`    | Yes        | Your Anthropic API key, used to call Claude                     |
+   | `LMNR_PROJECT_API_KEY` | Evals only | Your Laminar project API key. Without it, the CLI runs untraced |
+   | `AGENT_MODEL`          | No         | Claude model for the agent. Defaults to `claude-sonnet-5-5`     |
+
+   > **Privacy:** when `LMNR_PROJECT_API_KEY` is set, your prompts, tool results and the agent's replies are sent to Laminar.
 
    The app loads these automatically with [`dotenv`](https://github.com/motdotla/dotenv). Never commit your `.env` file; it is already listed in `.gitignore`.
 
@@ -45,7 +48,7 @@ An agentic command-line app powered by Claude, built with TypeScript and the [Ve
 ### In development (no build)
 
 ```bash
-npx tsx src/cli.ts
+npm run dev
 ```
 
 ### From the compiled build
@@ -70,13 +73,21 @@ agi
 - `npm link` creates a global symlink to this project, so you only need to run it once. After changing the code, just run `npm run build` again and `agi` picks up the new version.
 - To remove the global command: `npm unlink -g agentic-cli-app`.
 
-> **Note:** `.env` is read from the **current working directory**. Run `agi` from the project folder, or export `ANTHROPIC_API_KEY` and `LMNR_PROJECT_API_KEY` in your shell, otherwise the keys won't be found.
+> **Note:** `.env` is read from the **current working directory**. Run `agi` from the project folder, or export the variables in your shell, otherwise the keys won't be found.
 
-For now, the CLI sends a fixed prompt to the agent ("What is the current time right now?"), which exercises the `dateTime` tool.
+### Using it
+
+Type a message and press Enter. The agent remembers the conversation until you exit.
+
+- `Esc` cancels the current reply. The text received so far is kept.
+- `exit`, `quit` or `Ctrl+C` closes the app.
+- The agent stops after 20 model calls per message (`MAX_STEPS` in `src/config.ts`).
+
+The only tool so far is `dateTime`, which returns the current date and time.
 
 ## Evals
 
-The `evals/` folder holds [Laminar](https://docs.lmnr.ai/evaluations/introduction) evaluations that check whether the model picks the right tools for a prompt. Run them with:
+The `evals/` folder holds [Laminar](https://docs.lmnr.ai/evaluations/introduction) evaluations that check whether the model picks the right tools and gives good answers. Run them with:
 
 ```bash
 npm run eval
@@ -96,51 +107,60 @@ Both `ANTHROPIC_API_KEY` and `LMNR_PROJECT_API_KEY` must be set (in `.env` or yo
 - **`toolSelectionScore`** scores each case from 0 to 1:
   - `golden`: F1 of precision and recall against `expectedTools`
   - `secondary`: always 1 (ambiguous prompts, tracked but not scored)
-  - `negative`: 1 if no tool was called, 0.5 if any was
+  - `negative`: 1 if no tool was called, 0 if any was
+- **`agent-multiturn.eval.ts`** (group `agent-multiturn`): runs the app's own agent loop (`runAgent`) and default model on `data/agent-multiturn.json`, with tools that return fixed values. Each case gets three scores from 0 to 1:
+  - `outputQuality`: a Claude judge (`claude-opus-5-6`) grades the final answer
+  - `toolOrder`: share of `expectedToolOrder` called in that order
+  - `forbiddenTools`: 0 if any of `forbiddenTools` was called
 
-To add cases, append entries to `evals/data/file-tools.json`. Each entry has `data` (the `prompt`, the `tools` to offer, and an optional `systemPrompt` or `config` override), a `target` (`expectedTools`, `category`) and optional `metadata.description`.
+To add tool selection cases, append entries to `evals/data/file-tools.json`. Each entry has `data` (the `prompt`, the `tools` to offer, and an optional `systemPrompt` or `config` override), a `target` (`expectedTools`, `category`) and optional `metadata.description`.
 
 ## Commands
 
-| Command          | Description                                             |
-| ---------------- | ------------------------------------------------------- |
-| `npm run build`  | Compile `src/` to `dist/` using `tsconfig.build.json`   |
-| `npm run format` | Format `src/` with Prettier                             |
-| `npm run lint`   | Lint the project with ESLint                            |
-| `npm run eval`   | Run the Laminar evals in `evals/`                       |
-| `npm link`       | Install the `agi` command globally (run after building) |
-| `agi`            | Run the CLI (after `npm run build` and `npm link`)      |
+| Command             | Description                                                |
+| ------------------- | ---------------------------------------------------------- |
+| `npm run dev`       | Run the CLI from source                                    |
+| `npm run build`     | Compile `src/` to `dist/` using `tsconfig.build.json`      |
+| `npm test`          | Run the unit tests (offline, with a mock model)            |
+| `npm run typecheck` | Type-check the whole project                               |
+| `npm run lint`      | Lint the project with ESLint                               |
+| `npm run format`    | Format the code with Prettier (`format:check` only checks) |
+| `npm run eval`      | Run the Laminar evals in `evals/` (makes paid API calls)   |
+| `npm link`          | Install the `agi` command globally (run after building)    |
+| `agi`               | Run the CLI (after `npm run build` and `npm link`)         |
 
 ## Project structure
 
 ```
 .
-├── .env-example            # Template for your .env file
-├── tsconfig.build.json     # TypeScript config used by `npm run build`
-├── dist/                   # Compiled output (generated, git-ignored)
+├── .github/workflows/ci.yml     # Type check, lint, format, test and build
 ├── evals/
-│   ├── file-tools.eval.ts  # Tool selection eval for the file tools (run by `npm run eval`)
-│   ├── executors.ts        # Runs one model turn with mocked tools and records the tool calls
-│   ├── evaluators.ts       # Scoring functions (toolSelectionScore)
-│   ├── utils.ts            # Builds messages, the system prompt and mocked tools
-│   ├── types.ts            # Types for eval datasets, targets and results
-│   └── data/
-│       └── file-tools.json # Prompts and expected tools for file-tools.eval.ts
+│   ├── *.eval.ts                # Eval definitions (run by `npm run eval`)
+│   ├── executors.ts             # Run the model or the agent with mocked tools
+│   ├── evaluators.ts            # Scoring functions and the LLM judge
+│   ├── config.ts                # Models used by the evals
+│   └── data/                    # Prompts and expected results
+├── tests/                       # Unit tests
 └── src/
-    ├── cli.ts              # CLI entry point (the `agi` command): loads .env, sets up telemetry, runs the agent
-    └── agent/
-        ├── run.ts          # runAgent(): sends the user message to Claude and executes tool calls
-        ├── executeTools.ts # executeTool(): looks up and runs a tool by name
-        ├── system/
-        │   └── prompt.ts   # SYSTEM_PROMPT for the agent
-        └── tools/
-            ├── index.ts    # All tools available to the agent
-            └── dateTime.ts # Returns the current date and time
+    ├── cli.ts                   # Entry point: loads .env, checks keys, renders the UI
+    ├── config.ts                # Agent model and step limit
+    ├── types.ts                 # Agent callbacks and stop reasons
+    ├── agent/
+    │   ├── run.ts               # runAgent(): the agent loop
+    │   ├── filterMessages.ts    # Drops empty messages from the history
+    │   ├── formatToolOutput.ts  # Turns tool results into display text
+    │   ├── system/prompt.ts     # System prompt
+    │   └── tools/               # Tools available to the agent
+    └── ui/
+        ├── App.tsx              # Layout and keyboard handling
+        ├── hooks/useAgent.ts    # Conversation state; connects the UI to runAgent()
+        └── components/          # Input, messages, tool calls, spinner
 ```
 
 ## Tech stack
 
-- **[Vercel AI SDK](https://ai-sdk.dev)** (`ai`) for model calls (`generateText`) and tools
+- **[Vercel AI SDK](https://ai-sdk.dev)** (`ai`) for streaming model calls (`streamText`) and tools
+- **[Ink](https://github.com/vadimdemedes/ink)** and React for the terminal UI
 - **Anthropic provider** (`@ai-sdk/anthropic`) for Claude models (currently `claude-sonnet-5-5`)
 - **[Laminar](https://www.lmnr.ai)** (`@lmnr-ai/lmnr`) for tracing
 - **dotenv** for loading environment variables
