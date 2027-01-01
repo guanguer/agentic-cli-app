@@ -12,6 +12,14 @@ import { filterCompatibleMessages } from "./filterMessages.ts";
 import { formatToolOutput } from "./formatToolOutput.ts";
 import { AGENT_MODEL, MAX_STEPS } from "../config.ts";
 import type { AgentCallbacks, StopReason } from "../types.ts";
+import {
+  estimateMessagesTokens,
+  getModelLimits,
+  isOverThreshold,
+  calculateUsagePercentage,
+  compactConversation,
+  DEFAULT_THRESHOLD,
+} from "./context/index.ts";
 
 export interface AgentOptions {
   model?: LanguageModel;
@@ -46,7 +54,11 @@ export async function runAgent(
     callbacks = {},
   }: AgentOptions = {},
 ): Promise<AgentResult> {
-  const messages = filterCompatibleMessages(history);
+  const modelLimits = getModelLimits(
+    typeof model === "string" ? model : model.modelId,
+  );
+
+  let messages = filterCompatibleMessages(history);
   let stepText = "";
   let stepDone = false;
 
@@ -59,7 +71,35 @@ export async function runAgent(
     return { messages, text: stepText, stopReason, error };
   };
 
+  const reportTokenUsage = () => {
+    if (callbacks.onTokenUsage) {
+      const usage = estimateMessagesTokens(messages);
+      callbacks.onTokenUsage({
+        inputTokens: usage.input,
+        outputTokens: usage.output,
+        totalTokens: usage.total,
+        contextWindow: modelLimits.contextWindow,
+        threshold: DEFAULT_THRESHOLD,
+        percentage: calculateUsagePercentage(
+          usage.total,
+          modelLimits.contextWindow,
+        ),
+      });
+    }
+  };
+
   try {
+    // Summarize only what came before the message being answered
+    const previous = messages.slice(0, -1);
+    const { total } = estimateMessagesTokens(messages);
+    if (
+      previous.length > 0 &&
+      isOverThreshold(total, modelLimits.contextWindow)
+    ) {
+      const compacted = await compactConversation(previous, model, signal);
+      messages = [...compacted, ...messages.slice(-1)];
+    }
+
     for (let step = 0; step < maxSteps; step++) {
       stepText = "";
       stepDone = false;
@@ -110,7 +150,12 @@ export async function runAgent(
       // Includes both the tool calls and their results
       messages.push(...(await result.responseMessages));
       stepDone = true;
+      reportTokenUsage();
       callbacks.onStepEnd?.();
+
+      // Anthropic can pause a long web search. The SDK reports that as "stop",
+      // but the reply only continues once the conversation is sent back.
+      if ((await result.rawFinishReason) === "pause_turn") continue;
 
       const finishReason = await result.finishReason;
       switch (finishReason) {

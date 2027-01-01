@@ -82,8 +82,19 @@ Type a message and press Enter. The agent remembers the conversation until you e
 - `Esc` cancels the current reply. The text received so far is kept.
 - `exit`, `quit` or `Ctrl+C` closes the app.
 - The agent stops after 20 model calls per message (`MAX_STEPS` in `src/config.ts`).
+- The box below the input shows an estimate of how much of the context budget is used. If a conversation is over the threshold (80%) when you send a message, the earlier messages are replaced with a summary.
 
-The only tool so far is `dateTime`, which returns the current date and time.
+### Tools
+
+| Tool                                               | Description                                                            |
+| -------------------------------------------------- | ---------------------------------------------------------------------- |
+| `readFile`, `writeFile`, `listFiles`, `deleteFile` | Work with files inside the current directory, except `.env` and `.git` |
+| `webSearch`                                        | Searches the web through Anthropic                                     |
+| `dateTime`                                         | Returns the current date and time                                      |
+
+> **Note:** the agent uses these tools without asking for confirmation, including to overwrite and delete files.
+
+Web search must be enabled in your organization's [Console settings](https://console.anthropic.com/settings/privacy), and searches are billed by Anthropic.
 
 ## Evals
 
@@ -149,12 +160,13 @@ To add tool selection cases, append entries to `evals/data/file-tools.json`. Eac
     │   ├── run.ts               # runAgent(): the agent loop
     │   ├── filterMessages.ts    # Drops empty messages from the history
     │   ├── formatToolOutput.ts  # Turns tool results into display text
+    │   ├── context/             # Token estimates, model limits and compaction
     │   ├── system/prompt.ts     # System prompt
     │   └── tools/               # Tools available to the agent
     └── ui/
         ├── App.tsx              # Layout and keyboard handling
         ├── hooks/useAgent.ts    # Conversation state; connects the UI to runAgent()
-        └── components/          # Input, messages, tool calls, spinner
+        └── components/          # Input, messages, tool calls, spinner, token usage
 ```
 
 ## Tech stack

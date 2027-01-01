@@ -3,6 +3,7 @@ import type { ModelMessage } from "ai";
 
 import { runAgent, type AgentResult } from "../../agent/run.ts";
 import { MAX_STEPS } from "../../config.ts";
+import type { TokenUsageInfo } from "../../types.ts";
 import type { ToolCallProps } from "../components/ToolCall.tsx";
 
 export interface ActiveToolCall extends ToolCallProps {
@@ -57,6 +58,7 @@ export function useAgent() {
   const [transcript, setTranscript] = useState<TranscriptItem[]>([]);
   const [live, setLive] = useState<LiveStep>(EMPTY_STEP);
   const [isLoading, setIsLoading] = useState(false);
+  const [tokenUsage, setTokenUsage] = useState<TokenUsageInfo | null>(null);
   const history = useRef<ModelMessage[]>([]);
   const controller = useRef<AbortController | null>(null);
 
@@ -114,6 +116,7 @@ export function useAgent() {
               ),
             }),
           onStepEnd: commitStep,
+          onTokenUsage: setTokenUsage,
         },
       },
     );
@@ -126,5 +129,5 @@ export function useAgent() {
     setIsLoading(false);
   }, []);
 
-  return { transcript, live, isLoading, submit, cancel };
+  return { transcript, live, isLoading, tokenUsage, submit, cancel };
 }

@@ -24,9 +24,12 @@ const call = (toolCallId: string, input = "{}"): Chunk => ({
   toolName: "lookup",
   input,
 });
-const end = (unified: "stop" | "tool-calls" | "length"): Chunk => ({
+const end = (
+  unified: "stop" | "tool-calls" | "length",
+  raw?: string,
+): Chunk => ({
   type: "finish",
-  finishReason: { unified, raw: undefined },
+  finishReason: { unified, raw },
   usage: {
     inputTokens: {
       total: 1,
@@ -141,6 +144,20 @@ test("stops at the step limit", async () => {
   assert.equal(model.doStreamCalls.length, 3);
 });
 
+test("continues a paused turn, up to the step limit", async () => {
+  const paused = [...text("searching"), end("stop", "pause_turn")];
+  const resumed = await runAgent(history, {
+    model: mockModel(paused, [...text("answer"), end("stop", "end_turn")]),
+  });
+  assert.equal(resumed.stopReason, "complete");
+  assert.equal(resumed.text, "answer");
+
+  const model = mockModel(paused);
+  const stuck = await runAgent(history, { model, maxSteps: 3 });
+  assert.equal(stuck.stopReason, "max-steps");
+  assert.equal(model.doStreamCalls.length, 3);
+});
+
 test("reports a truncated reply", async () => {
   const result = await runAgent(history, {
     model: mockModel([...text("cut"), end("length")]),
@@ -174,4 +191,134 @@ test("abort while a tool runs drops the unfinished call", async () => {
 
   assert.equal(result.stopReason, "aborted");
   assert.deepEqual(roles(result.messages), ["user"]);
+});
+
+test("a throwing usage callback does not duplicate the reply", async () => {
+  const result = await runAgent(history, {
+    model: mockModel([...text("hello"), end("stop")]),
+    callbacks: {
+      onTokenUsage: () => {
+        throw new Error("callback");
+      },
+    },
+  });
+
+  assert.equal(result.stopReason, "error");
+  assert.deepEqual(roles(result.messages), ["user", "assistant"]);
+});
+
+// Over the threshold of the limits used for unknown models, like the mock
+const longHistory: ModelMessage[] = [
+  { role: "user", content: "x".repeat(500_000) },
+  { role: "assistant", content: "ok" },
+  { role: "user", content: "latest question" },
+];
+
+/** Model that replies "done", and summarizes with the given function. */
+const compactingModel = (summarize: () => string) =>
+  new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: "text", text: summarize() }],
+      finishReason: { unified: "stop", raw: undefined },
+      usage: {
+        inputTokens: {
+          total: 1,
+          noCache: 1,
+          cacheRead: undefined,
+          cacheWrite: undefined,
+        },
+        outputTokens: { total: 1, text: 1, reasoning: undefined },
+      },
+      warnings: [],
+    }),
+    doStream: async () => ({
+      stream: simulateReadableStream({
+        chunks: [...text("done"), end("stop")],
+      }),
+    }),
+  });
+
+test("compacts a long history with the given model, keeping the latest question", async () => {
+  const model = compactingModel(() => "the summary");
+  const result = await runAgent(longHistory, { model });
+
+  assert.equal(result.stopReason, "complete");
+  assert.equal(model.doGenerateCalls.length, 1);
+  assert.doesNotMatch(
+    JSON.stringify(model.doGenerateCalls[0]?.prompt),
+    /latest question/,
+  );
+  assert.deepEqual(roles(result.messages), [
+    "user",
+    "assistant",
+    "user",
+    "assistant",
+  ]);
+  assert.match(String(result.messages[0]?.content), /the summary/);
+  assert.equal(result.messages[2]?.content, "latest question");
+});
+
+test("leaves encrypted search content out of the summary request", async () => {
+  const model = compactingModel(() => "the summary");
+  await runAgent(
+    [
+      ...longHistory.slice(0, 1),
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "s",
+            toolName: "webSearch",
+            output: {
+              type: "json",
+              value: [{ title: "Page title", encryptedContent: "SECRET" }],
+            },
+          },
+        ],
+      },
+      ...longHistory.slice(-1),
+    ],
+    { model },
+  );
+
+  const prompt = JSON.stringify(model.doGenerateCalls[0]?.prompt);
+  assert.match(prompt, /Page title/);
+  assert.doesNotMatch(prompt, /SECRET/);
+});
+
+test("does not compact a lone message", async () => {
+  const model = compactingModel(() => "the summary");
+  await runAgent(longHistory.slice(0, 1), { model });
+  assert.equal(model.doGenerateCalls.length, 0);
+});
+
+test("keeps the history when compaction fails or returns nothing", async () => {
+  const fail = () => {
+    throw new Error("boom");
+  };
+  for (const summarize of [fail, () => " "]) {
+    const model = compactingModel(summarize);
+    const result = await runAgent(longHistory, { model });
+
+    assert.equal(result.stopReason, "error");
+    assert.deepEqual(result.messages, longHistory);
+    assert.equal(model.doStreamCalls.length, 0);
+  }
+});
+
+test("abort during compaction keeps the history", async () => {
+  const controller = new AbortController();
+  const model = compactingModel(() => {
+    controller.abort();
+    throw controller.signal.reason;
+  });
+  const result = await runAgent(longHistory, {
+    model,
+    signal: controller.signal,
+  });
+
+  assert.equal(result.stopReason, "aborted");
+  assert.deepEqual(result.messages, longHistory);
+  assert.ok(model.doGenerateCalls[0]?.abortSignal?.aborted);
 });

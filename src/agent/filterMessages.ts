@@ -6,10 +6,13 @@ const hasUsableContent = ({ content }: AssistantModelMessage): boolean => {
   }
 
   // Any part carrying text counts (text and reasoning parts). Tool calls must
-  // be kept too: the API rejects a tool result without its matching call.
+  // be kept too: the API rejects a tool result without its matching call. So
+  // must results of provider tools (like webSearch), which can arrive alone.
   return content.some(
     (part) =>
-      part.type === "tool-call" || ("text" in part && part.text.trim() !== ""),
+      part.type === "tool-call" ||
+      part.type === "tool-result" ||
+      ("text" in part && part.text.trim() !== ""),
   );
 };
 
